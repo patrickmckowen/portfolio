@@ -1,5 +1,3 @@
-import Image from "next/image"
-
 const experience = [
   {
     company: "Linktree",
@@ -65,29 +63,22 @@ export default function Page() {
   return (
     <div className="mx-auto max-w-[752px] px-6 pt-24 pb-20">
       <header>
-        <Image
-          src="/headshot.jpg"
-          alt="Patrick McKowen"
-          width={56}
-          height={56}
-          sizes="56px"
-          preload
-          className="size-14 rounded-full object-cover"
-        />
-        <h1 className="mt-4 text-lg/7 font-semibold">Patrick McKowen</h1>
+        <h1 className="text-lg/7 font-semibold">Patrick McKowen</h1>
         <p className="text-muted-foreground">Product Designer</p>
         <div aria-hidden className="mt-12 h-[3px] w-12 bg-stub" />
       </header>
 
       <main>
-        <section aria-labelledby="today" className="mt-12">
-          <h2 id="today" className={sectionTitle}>
-            Today
+        <section aria-labelledby="about" className="mt-12">
+          <h2 id="about" className={sectionTitle}>
+            About
           </h2>
           <p className="mt-3 text-muted-foreground">
-            Principal Product Designer at{" "}
+            I’m a Principal Product Designer at{" "}
             <strong className="font-semibold text-foreground">Linktree</strong>,
-            working to uplift people with humane technology.
+            working on tools that help people curate, grow, and monetize their
+            digital universe. I’m self-taught with an insatiable curiosity, and
+            I believe in empowering people with humane technology.
           </p>
         </section>
 
