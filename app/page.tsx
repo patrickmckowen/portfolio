@@ -4,7 +4,7 @@ const experience = [
   {
     company: "Linktree",
     title: "Principal Product Designer",
-    years: "2024–present",
+    years: "2024–now",
     summary: "Core product and AI.",
   },
   {
@@ -17,7 +17,7 @@ const experience = [
     company: "JDRF",
     title: "Product Design Director",
     years: "2012–2020",
-    summary: "Built the first design and product teams.",
+    summary: "Built the first design and product teams, then led them.",
   },
   {
     company: "Freelance",
@@ -97,7 +97,7 @@ export default function Page() {
           </h2>
           <ol className="mt-3">
             {experience.map((role) => (
-              <li key={role.company} className="py-4">
+              <li key={role.company} className="pt-4 pb-5">
                 <h3 className="font-semibold">{role.company}</h3>
                 <div className="mt-2">
                   <Row label={role.title}>
@@ -116,7 +116,7 @@ export default function Page() {
           </ol>
         </section>
 
-        <section aria-labelledby="contact" className="mt-20">
+        <section aria-labelledby="contact" className="mt-[103px]">
           <h2 id="contact" className={sectionTitle}>
             Contact
           </h2>
