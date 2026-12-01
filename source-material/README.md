@@ -32,7 +32,8 @@ source-material/
 │   ├── design-reference.md       ← current type scale, color tokens, layout, components
 │   ├── current-site/             ← screenshots, favicon, OG image, web fonts, Framer CSS tokens
 │   ├── fonts/tiempos/            ← Tiempos files (trial "Test" fonts, so check the license)
-│   └── device-frames/
+│   ├── device-frames/
+│   └── inspiration/              ← notes + screenshots of sites Patrick likes (mattbond.md)
 └── _raw/html-snapshots/          ← raw HTML of all 4 pages (for re-parsing if needed)
 ```
 
