@@ -17,10 +17,22 @@ const newsreader = Newsreader({
   variable: "--font-newsreader",
 })
 
+const title = "Patrick McKowen · Product designer"
+const description =
+  "Patrick McKowen is a Principal Product Designer at Linktree, based in Oakland, CA, working to uplift people with humane technology."
+
 export const metadata: Metadata = {
-  title: "Patrick McKowen · Product designer",
-  description:
-    "Patrick McKowen is a Principal Product Designer at Linktree, based in Oakland, CA, working to uplift people with humane technology.",
+  metadataBase: new URL("https://www.patrickmckowen.com"),
+  title,
+  description,
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "Patrick McKowen",
+    title,
+    description,
+  },
 }
 
 export const viewport: Viewport = {
