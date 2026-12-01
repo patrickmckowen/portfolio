@@ -1,156 +1,140 @@
-const EMAIL = "patrick.mckowen@gmail.com"
-const LINKEDIN = "https://www.linkedin.com/in/pmckowen/"
+import Image from "next/image"
 
 const experience = [
   {
     company: "Linktree",
     title: "Principal Product Designer",
-    meta: "2024–present · Senior → Staff → Principal",
-    summary:
-      "Working on tools that help people curate, grow, and monetize their digital universe.",
-    result: null,
+    years: "2024–present",
+    summary: "Core product and AI.",
   },
   {
     company: "Cameo",
     title: "Senior Product Designer",
-    meta: "2021–2023",
-    summary:
-      "Led design on Cameo for Business, a zero-to-one marketplace connecting brands with creators, and led the Cameo Design System team.",
-    result: ["95%", "reduction in staff time spent on licensing"],
+    years: "2021–2023",
+    summary: "Cameo for Business and the design system.",
   },
   {
     company: "JDRF",
     title: "Product Design Director",
-    meta: "2012–2020 · Senior → Manager → Director",
-    summary:
-      "Established the first design and product management teams at the type 1 diabetes nonprofit (now Breakthrough T1D). As director, I was a player-coach, designing its consumer products while managing designers, PMs, and a front-end developer.",
-    result: ["88%", "improvement in usability scores after unifying navigation"],
+    years: "2012–2020",
+    summary: "Built the first design and product teams.",
+  },
+  {
+    company: "Freelance",
+    title: "Designer & Developer",
+    years: "2010–2013",
+    summary: null,
   },
 ] as const
 
-const praise = [
+const contact = [
   {
-    lead: "Patrick helped elevate the work of everyone around him.",
-    rest: " His thoughtful approach to design and exceptional communication skills made complex projects feel simple.",
-    name: "Jason Culbertson",
-    role: "VP of Design, Cameo",
+    label: "Email",
+    value: "patrick.mckowen@gmail.com",
+    href: "mailto:patrick.mckowen@gmail.com",
   },
   {
-    lead: "Patrick is unnaturally good at asking first-principle questions",
-    rest: " to ensure he and his team are on the right path.",
-    name: "Prescott Rynewicz",
-    role: "Engineering Manager, Cameo",
+    label: "LinkedIn",
+    value: "in/pmckowen",
+    href: "https://www.linkedin.com/in/pmckowen/",
   },
 ] as const
 
-const link =
-  "text-foreground underline decoration-foreground/25 underline-offset-4 hover:decoration-foreground"
-
-function Section({
-  id,
-  title,
+function Row({
+  label,
   children,
 }: {
-  id: string
-  title: string
+  label: string
   children: React.ReactNode
 }) {
   return (
-    <section
-      aria-labelledby={id}
-      className="grid gap-6 border-t border-border py-12 md:py-16 lg:grid-cols-[11rem_1fr] lg:gap-12"
-    >
-      <h2 id={id} className="font-mono text-[0.8125rem] text-muted-foreground">
-        {title}
-      </h2>
-      <div className="max-w-[40rem]">{children}</div>
-    </section>
+    <div className="flex items-center gap-3 text-sm/5 text-muted-foreground">
+      <span className="min-w-0">{label}</span>
+      <span
+        aria-hidden
+        className="min-w-6 flex-1 border-t border-dashed border-leader"
+      />
+      {children}
+    </div>
   )
 }
 
+const sectionTitle = "text-lg/7 font-semibold"
+
 export default function Page() {
   return (
-    <div className="mx-auto max-w-[66rem] px-5 pb-24 sm:px-8 md:px-12">
-      <header className="flex items-baseline justify-between gap-4 pt-8 md:pt-12">
-        <p className="font-medium tracking-tight">Patrick McKowen</p>
-        <p className="font-mono text-[0.8125rem] text-muted-foreground">
-          Oakland, CA
-        </p>
+    <div className="mx-auto max-w-[752px] px-6 pt-24 pb-20">
+      <header>
+        <Image
+          src="/headshot.jpg"
+          alt="Patrick McKowen"
+          width={56}
+          height={56}
+          sizes="56px"
+          preload
+          className="size-14 rounded-full object-cover"
+        />
+        <h1 className="mt-4 text-lg/7 font-semibold">Patrick McKowen</h1>
+        <p className="text-muted-foreground">Product Designer</p>
+        <div aria-hidden className="mt-12 h-[3px] w-12 bg-stub" />
       </header>
 
       <main>
-        <div className="pt-16 pb-12 md:pt-32 md:pb-16">
-          <h1 className="max-w-[22ch] font-serif text-[2.5rem] leading-[1.12] font-light tracking-[-0.02em] text-muted-foreground sm:text-5xl md:max-w-[25ch] md:text-[4rem] md:leading-[1.08]">
-            <span className="text-foreground">Hi there, I’m Patrick</span>—a
-            product designer working to uplift people with humane technology.
-          </h1>
-          <p className="mt-8 max-w-[36rem] text-lg leading-relaxed text-muted-foreground md:mt-12 lg:ml-[calc(11rem+3rem)]">
-            I’m a Principal Product Designer at Linktree, where I lead design
-            for the core product and AI. I’m self-taught, with an insatiable
-            curiosity about people and technology. I use system thinking to
-            solve ambiguous problems, and find joy in the pursuit of craft.
+        <section aria-labelledby="today" className="mt-12">
+          <h2 id="today" className={sectionTitle}>
+            Today
+          </h2>
+          <p className="mt-3 text-muted-foreground">
+            Principal Product Designer at{" "}
+            <strong className="font-semibold text-foreground">Linktree</strong>,
+            working to uplift people with humane technology.
           </p>
-        </div>
+        </section>
 
-        <Section id="experience" title="Experience">
-          <ol className="space-y-10">
+        <section aria-labelledby="experience" className="mt-16">
+          <h2 id="experience" className={sectionTitle}>
+            Experience
+          </h2>
+          <ol className="mt-3">
             {experience.map((role) => (
-              <li key={role.company}>
-                <h3 className="font-serif text-2xl tracking-[-0.01em]">
-                  {role.company}
-                </h3>
-                <p className="mt-1 font-medium">{role.title}</p>
-                <p className="mt-1 font-mono text-[0.8125rem] text-muted-foreground">
-                  {role.meta}
-                </p>
-                <p className="mt-3 leading-relaxed text-muted-foreground">
-                  {role.summary}
-                </p>
-                {role.result && (
-                  <p className="mt-4 text-muted-foreground">
-                    <span className="text-foreground tabular-nums">
-                      {role.result[0]}
-                    </span>{" "}
-                    {role.result[1]}
+              <li key={role.company} className="py-4">
+                <h3 className="font-semibold">{role.company}</h3>
+                <div className="mt-2">
+                  <Row label={role.title}>
+                    <span className="shrink-0 font-mono text-xs/[18px] font-light">
+                      {role.years}
+                    </span>
+                  </Row>
+                </div>
+                {role.summary && (
+                  <p className="mt-2 text-sm/5 text-muted-foreground">
+                    {role.summary}
                   </p>
                 )}
               </li>
             ))}
           </ol>
-        </Section>
+        </section>
 
-        <Section id="praise" title="Praise">
-          <div className="space-y-12">
-            {praise.map((quote) => (
-              <figure key={quote.name}>
-                <blockquote className="font-serif text-xl leading-snug text-muted-foreground md:text-2xl">
-                  <p>
-                    “<span className="text-foreground">{quote.lead}</span>
-                    {quote.rest}”
-                  </p>
-                </blockquote>
-                <figcaption className="mt-4 text-[0.9375rem]">
-                  {quote.name}
-                  <span className="text-muted-foreground">, {quote.role}</span>
-                </figcaption>
-              </figure>
+        <section aria-labelledby="contact" className="mt-20">
+          <h2 id="contact" className={sectionTitle}>
+            Contact
+          </h2>
+          <ul className="mt-3">
+            {contact.map((item) => (
+              <li key={item.label} className="py-2">
+                <Row label={item.label}>
+                  <a
+                    href={item.href}
+                    className="shrink-0 text-foreground underline decoration-leader underline-offset-4 hover:decoration-current"
+                  >
+                    {item.value}
+                  </a>
+                </Row>
+              </li>
             ))}
-          </div>
-        </Section>
-
-        <Section id="contact" title="Contact">
-          <p className="font-serif text-xl leading-snug text-muted-foreground md:text-2xl">
-            Say hello at{" "}
-            <a href={`mailto:${EMAIL}`} className={link}>
-              {EMAIL}
-            </a>
-            , or find me on{" "}
-            <a href={LINKEDIN} className={link}>
-              LinkedIn
-            </a>
-            .
-          </p>
-        </Section>
+          </ul>
+        </section>
       </main>
     </div>
   )

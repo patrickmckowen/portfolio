@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next"
-import { Geist, Geist_Mono, Newsreader } from "next/font/google"
+import { Geist, Geist_Mono } from "next/font/google"
 
 import "./globals.css"
 import { cn } from "@/lib/utils"
@@ -11,15 +11,9 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
 })
 
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  axes: ["opsz"],
-  variable: "--font-newsreader",
-})
-
 const title = "Patrick McKowen · Product designer"
 const description =
-  "Patrick McKowen is a Principal Product Designer at Linktree, based in Oakland, CA, working to uplift people with humane technology."
+  "Principal Product Designer at Linktree, working to uplift people with humane technology."
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.patrickmckowen.com"),
@@ -38,8 +32,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f1f1f3" },
-    { media: "(prefers-color-scheme: dark)", color: "#171a1c" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#111111" },
   ],
 }
 
@@ -51,12 +45,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={cn(
-        "antialiased",
-        geist.variable,
-        geistMono.variable,
-        newsreader.variable
-      )}
+      className={cn("antialiased", geist.variable, geistMono.variable)}
     >
       <body>{children}</body>
     </html>
