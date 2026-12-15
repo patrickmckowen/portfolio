@@ -4,26 +4,29 @@ const experience = [
   {
     company: "Linktree",
     title: "Principal Product Designer",
-    years: "2024–now",
-    summary: "Core product and AI.",
+    years: "2024–Now",
+    summary: "Lead design for the core product, and new agentic experiences.",
   },
   {
     company: "Cameo",
     title: "Senior Product Designer",
     years: "2021–2023",
-    summary: "Cameo for Business and the design system.",
+    summary:
+      "Led design on Cameo for Business, a zero-to-one B2B marketplace for celebrity marketing videos. Also led the design system team.",
   },
   {
     company: "JDRF",
     title: "Product Design Director",
     years: "2012–2020",
-    summary: "Built the first design and product teams, then led them.",
+    summary:
+      "Built the first design and product teams at this science and health research foundation.",
   },
   {
     company: "Freelance",
     title: "Designer & Developer",
     years: "2010–2013",
-    summary: null,
+    summary:
+      "Self-employed designer and developer in the Bay Area before going in-house.",
   },
 ] as const
 
@@ -78,19 +81,17 @@ export default function Page() {
         </header>
 
         <main>
-          <section aria-labelledby="about" className="mt-12">
-            <h2 id="about" className={sectionTitle}>
-              About
+          <section aria-labelledby="today" className="mt-12">
+            <h2 id="today" className={sectionTitle}>
+              Today
             </h2>
             <p className="mt-3 text-muted-foreground">
-              I’m a Principal Product Designer at{" "}
+              I’m working on two open questions at{" "}
               <strong className="font-semibold text-foreground">
                 Linktree
               </strong>
-              , working on tools that help people curate, grow, and monetize
-              their digital universe. I’m self-taught with an insatiable
-              curiosity, and I believe in empowering people with humane
-              technology.
+              : what AI should do for creators, and how a design team scales its
+              judgment as software gets easier to build.
             </p>
           </section>
 
