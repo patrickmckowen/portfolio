@@ -1,6 +1,14 @@
 // Dandelion intro: a dandelion drawn in dots that, on tap, blows apart and
 // settles onto the homepage text underneath it.
 //
+// Sequence (first time in a visit)
+// - The dandelion fades in. Half a second later a quote rises in below it,
+//   line by line, then its attribution. After a reading pause the
+//   attribution crossfades into the "Tap anywhere" hint in the same line.
+// - On tap the quote's letters turn into dots and blow away with the seeds,
+//   landing in the page text. A tap at any point skips ahead to this.
+// - Later loads in the same visit skip the quote and show the hint.
+//
 // How it works
 // - The dandelion is a sphere of seed filaments in 3D, projected to 2D every
 //   frame so it can turn slowly.
@@ -14,11 +22,14 @@
 //   fades that instead, uncovering the text under the dots, then the dots
 //   shrink and fade into it.
 
-type Kind = "seed" | "stem" | "core" | "stalk"
+type Kind = "seed" | "stem" | "core" | "stalk" | "quote"
 type Tone = "fg" | "m" | "l"
 type Seed = {
   v?: [number, number, number]
   s?: [number, number]
+  // quote dots: a fixed screen position and the quote line it belongs to
+  q?: [number, number]
+  line?: number
   kind: Kind
   tip: number
   x0?: number
@@ -39,13 +50,29 @@ type Particle = {
 export type IntroElements = {
   overlay: HTMLElement
   canvas: HTMLCanvasElement
-  hint: HTMLElement | null
   page: HTMLElement
+  // the block under the dandelion: quote, then one mono line that holds the
+  // attribution and the hint stacked in the same place
+  block: HTMLElement | null
+  quote: HTMLElement | null
+  attribution: HTMLElement | null
+  hint: HTMLElement | null
   onDone: () => void
 }
 
 const TONES: Tone[] = ["fg", "m", "l"]
 const PLAY_MS = 2800
+
+// quote timing, in ms
+const ENTER_MS = 500 // dandelion alone before the quote starts
+const LINE_MS = 120 // stagger between quote lines
+const RISE_MS = 700 // each line's fade and 4px lift
+const READ_MS = 3000 // reading pause before the hint replaces the attribution
+const SEEN_KEY = "intro-quote-seen"
+
+// head top sits ~1.08R above the head's centre, the stalk ends 2.36R below it
+const HEAD_UP = 1.08
+const EXTENT = 3.45
 
 function probeColor(css: string, prop: "color" | "backgroundColor") {
   const el = document.createElement("span")
@@ -61,8 +88,11 @@ function probeColor(css: string, prop: "color" | "backgroundColor") {
 export function startDandelionIntro({
   overlay,
   canvas,
-  hint,
   page,
+  block,
+  quote,
+  attribution,
+  hint,
   onDone,
 }: IntroElements): () => void {
   const ctx = canvas.getContext("2d")
@@ -88,6 +118,27 @@ export function startDandelionIntro({
   let playing = false
   let finished = false
   let geo = { R: 0, cx: 0, cy: 0 }
+
+  let seen = false
+  try {
+    seen = sessionStorage.getItem(SEEN_KEY) === "1"
+  } catch {}
+  const showQuote = !!(block && quote && attribution) && !seen
+  const words = quote
+    ? Array.from(quote.querySelectorAll<HTMLElement>("[data-word]"))
+    : []
+  let lineTops: number[] = [] // y of each quote line, top of screen = 0
+  let lineOf: number[] = [] // quote line of each word
+  let enterAt = 0 // when the entrance started (0 = not yet)
+  let lineAlpha: number[] = [] // quote line opacity frozen at the tap
+  let handoffTimer = 0
+  let fadeInAt = 0
+  if (block && !showQuote) {
+    // hint only: drop the quote and centre the hint under the stalk
+    if (quote) quote.style.display = "none"
+    if (attribution) attribution.style.display = "none"
+    block.style.textAlign = "center"
+  }
 
   let seed = 7
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
@@ -218,8 +269,22 @@ export function startDandelionIntro({
       if (r.top < H)
         for (let x = r.left; x < r.right; x += 6) o.fillRect(x, r.top, 3, 1.5)
     }
-    const w = oc.width
-    const img = o.getImageData(0, 0, w, oc.height).data
+    return pickDots(o, oc.width, oc.height, k, 7000, (r, g, b) =>
+      r > g && r > b ? "fg" : g > b ? "m" : "l"
+    )
+  }
+
+  // Pick dots from the inked pixels of an offscreen canvas, in random order,
+  // skipping any too close to one already picked: even coverage, no grid.
+  function pickDots(
+    o: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    k: number,
+    cap: number,
+    toneOf: (r: number, g: number, b: number) => Tone
+  ): Target[] {
+    const img = o.getImageData(0, 0, w, h).data
     const cand: number[] = []
     for (let i = 0, j = 3; j < img.length; i++, j += 4)
       if (img[j] > 110) cand.push(i)
@@ -227,8 +292,6 @@ export function startDandelionIntro({
       const j = Math.floor(rnd() * (i + 1))
       ;[cand[i], cand[j]] = [cand[j], cand[i]]
     }
-    // Pick dots in random order, skipping any too close to one already
-    // picked: even coverage with no grid pattern.
     let md = 1.15
     let out: Target[] = []
     for (;;) {
@@ -257,23 +320,72 @@ export function startDandelionIntro({
           }
         if (!ok) continue
         const j = i * 4
-        const tone: Tone =
-          img[j] > img[j + 1] && img[j] > img[j + 2]
-            ? "fg"
-            : img[j + 1] > img[j + 2]
-              ? "m"
-              : "l"
-        const pt: Target = [x, y, tone]
+        const pt: Target = [x, y, toneOf(img[j], img[j + 1], img[j + 2])]
         const key = gy * gw + gx
         const list = grid.get(key)
         if (list) list.push(pt)
         else grid.set(key, [pt])
         out.push(pt)
       }
-      if (out.length <= 7000 || md > 3) break
+      if (out.length <= cap || md > 3) break
       md += 0.25
     }
     return out
+  }
+
+  // Place the quote block under the dandelion and group its words into
+  // lines. Positions come from layout (offsetTop), so the entrance lift
+  // doesn't shift them.
+  function placeBlock(R: number, top: number) {
+    if (!block) return
+    block.style.top = `${top + EXTENT * R + 36}px`
+    block.style.visibility = "visible"
+    lineTops = []
+    lineOf = []
+    let lastTop = -Infinity
+    for (const w of words) {
+      if (w.offsetTop > lastTop + 4) {
+        lastTop = w.offsetTop
+        lineTops.push(w.offsetTop)
+      }
+      lineOf.push(lineTops.length - 1)
+    }
+  }
+
+  // The quote, drawn as dots in place: these blow away with the seeds.
+  function sampleQuote(): Seed[] {
+    if (!showQuote || !block || !quote || !words.length) return []
+    const k = Math.min(devicePixelRatio || 1, 2)
+    const oc = document.createElement("canvas")
+    oc.width = Math.ceil(W * k)
+    oc.height = Math.ceil(H * k)
+    const o = oc.getContext("2d", { willReadFrequently: true })
+    if (!o) return []
+    o.scale(k, k)
+    const cs = getComputedStyle(quote)
+    o.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`
+    o.fillStyle = "#f00"
+    const fm = o.measureText("Hg")
+    const size = parseFloat(cs.fontSize)
+    const asc = fm.fontBoundingBoxAscent || size * 0.8
+    const desc = fm.fontBoundingBoxDescent || size * 0.2
+    const br = block.getBoundingClientRect()
+    for (const w of words) {
+      const left = br.left + w.offsetLeft
+      const top = br.top + w.offsetTop
+      o.fillText(
+        w.textContent ?? "",
+        left,
+        top + (w.offsetHeight - (asc + desc)) / 2 + asc
+      )
+    }
+    const dots = pickDots(o, oc.width, oc.height, k, 3500, () => "fg")
+    const tops = lineTops.map((t) => br.top + t)
+    return dots.map(([x, y]): Seed => {
+      let line = 0
+      while (line + 1 < tops.length && y >= tops[line + 1]) line++
+      return { q: [x, y], line, kind: "quote", tip: 0 }
+    })
   }
 
   function layout() {
@@ -284,9 +396,20 @@ export function startDandelionIntro({
     canvas.height = Math.round(H * dpr)
     c2d.setTransform(dpr, 0, 0, dpr, 0, 0)
     readColors()
-    let D = buildDandelion()
+    // Fit the dandelion (head and stalk) and the block under it into the
+    // screen, and centre the pair vertically.
+    const margin = 40
+    const bh = block ? block.offsetHeight : 0
+    const avail = H - 2 * margin - bh - 36
+    const R = Math.max(40, Math.min(W * 0.24, H * 0.2, avail / EXTENT))
+    const top = Math.max(margin, (H - (EXTENT * R + 36 + bh)) / 2)
+    const cx = W / 2
+    const cy = top + HEAD_UP * R
+    placeBlock(R, top)
+    const Q = sampleQuote()
+    let D: Seed[] = [...buildDandelion(), ...Q]
     const T = sampleHomepage().sort((a, b) => a[0] - b[0])
-    // every target gets a dot: reuse dandelion dots if the text needs more
+    // every target gets a dot: reuse dots if the text needs more
     if (T.length > D.length) {
       const base = D
       D = Array.from(
@@ -294,11 +417,15 @@ export function startDandelionIntro({
         (_, i) => base[Math.floor((i * base.length) / T.length)]
       )
     }
-    const R = Math.min(W, H) * 0.24
-    const cx = W / 2
-    const cy = H * 0.38
+    const br = block?.getBoundingClientRect()
+    const qLeft = br ? br.left : 0
+    const qWidth = br ? br.width || 1 : 1
     D.forEach((d) => {
-      d.x0 = d.v ? cx + d.v[0] * R : cx + (d.s ? d.s[0] : 0) * R
+      d.x0 = d.q
+        ? d.q[0]
+        : d.v
+          ? cx + d.v[0] * R
+          : cx + (d.s ? d.s[0] : 0) * R
     })
     const order = D.map((_, i) => i).sort(
       (a, b) => (D[a].x0 ?? 0) - (D[b].x0 ?? 0)
@@ -312,9 +439,12 @@ export function startDandelionIntro({
         const pk = Math.round(((rank - 1) * T.length) / D.length)
         if (rank === 0 || k !== pk) tgt = T[Math.min(k, T.length - 1)]
       } else tgt = T[rank]
-      // seeds leave first, then filaments, the core, and the stalk last
+      // seeds leave first, then filaments, the core, and the stalk last;
+      // the quote peels away left to right, as if read off by the wind
       const delay =
-        d.kind === "seed"
+        d.kind === "quote"
+          ? 0.04 + (((d.q?.[0] ?? 0) - qLeft) / qWidth) * 0.22 + rnd() * 0.05
+          : d.kind === "seed"
           ? rnd() * 0.18
           : d.kind === "stem"
             ? 0.08 + (1 - d.tip) * 0.15 + rnd() * 0.12
@@ -330,7 +460,14 @@ export function startDandelionIntro({
         ph: rnd() * 6.28,
         fr: 1 + rnd() * 2.5,
         j: (rnd() - 0.5) * 0.6,
-        sz: d.kind === "seed" ? 1.5 : d.kind === "core" ? 1.6 : 1.25,
+        sz:
+          d.kind === "seed"
+            ? 1.5
+            : d.kind === "core"
+              ? 1.6
+              : d.kind === "quote"
+                ? 1.2
+                : 1.25,
       }
     })
     geo = { R, cx, cy }
@@ -355,6 +492,7 @@ export function startDandelionIntro({
     const reveal = ss(0.72, 0.9, p)
     const handoff = ss(0.78, 0.98, p)
     const shrink = 1 - 0.7 * handoff
+    const fadeIn = ss(0, 600, now - fadeInAt)
     const { R, cx, cy } = geo
     const cr = Math.cos(rot)
     const sr = Math.sin(rot)
@@ -378,12 +516,16 @@ export function startDandelionIntro({
         const f = 3 / (3 + z2)
         sx = cx + x1 * R * f
         sy = cy + y1 * R * f
-        sa = 0.35 + 0.65 * ((1 - z2) / 2)
+        sa = (0.35 + 0.65 * ((1 - z2) / 2)) * fadeIn
+      } else if (q.d.q) {
+        // quote dots stay hidden under the real text until the tap
+        ;[sx, sy] = q.d.q
+        sa = playing && !reduced.matches ? (lineAlpha[q.d.line ?? 0] ?? 0) : 0
       } else {
         const s = q.d.s ?? [0, 0]
         sx = cx + s[0] * R
         sy = cy + s[1] * R
-        sa = 0.55
+        sa = 0.55 * fadeIn
       }
       let x: number
       let y: number
@@ -407,7 +549,8 @@ export function startDandelionIntro({
           const fl = Math.sin(Math.PI * e) * 8
           x += Math.sin(e * q.fr * 6.28 + q.ph) * fl
           y += Math.cos(e * q.fr * 5 + q.ph) * fl * 0.6
-          a = sa + (1 - sa) * e
+          // a quote line caught mid-entrance keeps its strength
+          a = q.d.q ? sa : sa + (1 - sa) * e
           if (e > 0.6) tone = q.tgt[2]
         } else {
           // spare seeds blow off screen
@@ -441,7 +584,6 @@ export function startDandelionIntro({
       }
     }
     c2d.globalAlpha = 1
-    if (hint) hint.style.opacity = p > 0.02 ? "0" : "1"
     if (p >= 1) {
       finish()
       return
@@ -457,9 +599,74 @@ export function startDandelionIntro({
     onDone()
   }
 
+  // how far quote line i has come in, at time now (0 hidden, 1 shown)
+  function quoteLineAlpha(i: number, now: number) {
+    if (!enterAt) return 0
+    if (reduced.matches) return 1
+    const t = now - enterAt - ENTER_MS - i * LINE_MS
+    const k = Math.min(1, Math.max(0, t / RISE_MS))
+    return 1 - (1 - k) * (1 - k)
+  }
+
+  function show(el: HTMLElement | null, delay: number) {
+    if (!el) return
+    el.style.transition = reduced.matches
+      ? "none"
+      : `opacity ${RISE_MS}ms ease-out ${delay}ms, ` +
+        `transform ${RISE_MS}ms cubic-bezier(.2,.7,.2,1) ${delay}ms`
+    el.style.opacity = "1"
+    el.style.transform = "none"
+  }
+
+  function handoffToHint() {
+    if (attribution) {
+      attribution.style.transition = "opacity 300ms ease-in"
+      attribution.style.opacity = "0"
+    }
+    if (hint) {
+      hint.style.transition = "opacity 450ms ease-out 200ms"
+      hint.style.opacity = "1"
+    }
+  }
+
+  // Dandelion first; then the quote line by line, its attribution, a
+  // reading pause, and the hint in the attribution's place.
+  function enter() {
+    enterAt = performance.now()
+    if (!showQuote) {
+      if (hint) {
+        hint.style.transition = reduced.matches
+          ? "none"
+          : `opacity 450ms ease-out ${ENTER_MS}ms`
+        hint.style.opacity = "1"
+      }
+      return
+    }
+    const lines = lineTops.length
+    words.forEach((w, i) => show(w, ENTER_MS + (lineOf[i] ?? 0) * LINE_MS))
+    const attrAt = ENTER_MS + lines * LINE_MS + 80
+    show(attribution, attrAt)
+    handoffTimer = window.setTimeout(
+      handoffToHint,
+      reduced.matches ? READ_MS : attrAt + RISE_MS + READ_MS
+    )
+  }
+
   function play() {
     if (playing || finished) return
     playing = true
+    clearTimeout(handoffTimer)
+    try {
+      sessionStorage.setItem(SEEN_KEY, "1")
+    } catch {}
+    const now = performance.now()
+    lineAlpha = lineTops.map((_, i) => quoteLineAlpha(i, now))
+    if (block) {
+      // the quote's dots take over from its text, which fades out quickly
+      const ms = reduced.matches ? 500 : 240
+      block.style.transition = `opacity ${ms}ms ease-out`
+      block.style.opacity = "0"
+    }
     const t0 = performance.now()
     const dur = reduced.matches ? 500 : PLAY_MS
     const tick = (now: number) => {
@@ -495,6 +702,7 @@ export function startDandelionIntro({
 
   function teardown() {
     cancelAnimationFrame(raf)
+    clearTimeout(handoffTimer)
     clearTimeout(resizeTimer)
     overlay.removeEventListener("click", onClick)
     removeEventListener("keydown", onKey)
@@ -507,8 +715,12 @@ export function startDandelionIntro({
   Promise.resolve(fonts ? fonts.ready : undefined).then(() => {
     if (cancelled) return
     layout()
-    last = performance.now()
+    last = fadeInAt = performance.now()
     raf = requestAnimationFrame(frame)
+    // let the hidden starting styles paint before the entrance transitions
+    requestAnimationFrame(() => {
+      if (!cancelled && !playing) enter()
+    })
   })
 
   return () => {
