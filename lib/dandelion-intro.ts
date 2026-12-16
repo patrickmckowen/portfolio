@@ -66,7 +66,10 @@ const LINE_MS = 750 // each quote line starts as the one before settles
 const RISE_MS = 1000 // each line's fade and 6px lift
 const EXIT_MS = 600 // the quote's fade out and down on tap
 const READ_MS = 2000 // pause before the hint replaces the attribution
-const SEEN_KEY = "intro-quote-seen"
+// Once the visitor taps through, the quote is skipped when they come back to
+// the homepage within the site. A reload starts it over, so the quote shows
+// on every fresh visit and every refresh.
+let quoteSeen = false
 
 // Geometry in units of the head's radius R, from the head's centre. The head
 // top sits ~1.08R up. The stem drops straight down, then bows down and to
@@ -127,11 +130,7 @@ export function startDandelionIntro({
   let finished = false
   let geo = { R: 0, cx: 0, cy: 0 }
 
-  let seen = false
-  try {
-    seen = sessionStorage.getItem(SEEN_KEY) === "1"
-  } catch {}
-  const showQuote = !!(block && quote && attribution) && !seen
+  const showQuote = !!(block && quote && attribution) && !quoteSeen
   const words = quote
     ? Array.from(quote.querySelectorAll<HTMLElement>("[data-word]"))
     : []
@@ -662,9 +661,7 @@ export function startDandelionIntro({
     if (playing || finished) return
     playing = true
     clearTimeout(handoffTimer)
-    try {
-      sessionStorage.setItem(SEEN_KEY, "1")
-    } catch {}
+    quoteSeen = true
     if (block) {
       // the quote fades out and down while the dandelion blows away
       block.style.transition = reduced.matches
