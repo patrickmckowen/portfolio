@@ -2,14 +2,12 @@
 // settles onto the homepage text underneath it.
 //
 // Sequence (each load)
-// - The dandelion fades in. Once it has, a quote rises in below it,
-//   line by line, then its attribution, which stays.
+// - The dandelion fades in. After a pause, a small "Tap anywhere" fades in
+//   at the bottom of the screen.
 // - On a tap, a scroll or swipe, or Enter, Space, Down or Page Down, the
-//   dandelion blows apart onto the page text while the quote fades out and
-//   down. Any of these at any point skips ahead to this. A scroll only
-//   starts the blow: it plays at its own pace, the same as after a tap.
-// - Coming back to the homepage within the site skips the quote and shows
-//   only the dandelion. A reload shows the quote again.
+//   dandelion blows apart onto the page text and the hint fades out. A
+//   scroll only starts the blow: it plays at its own pace, the same as
+//   after a tap.
 //
 // How it works
 // - The dandelion is a sphere of seed filaments in 3D, projected to 2D every
@@ -50,31 +48,21 @@ export type IntroElements = {
   overlay: HTMLElement
   canvas: HTMLCanvasElement
   page: HTMLElement
-  // the quote and its attribution, pinned to the screen's bottom-left
-  // corner by CSS, apart from the dandelion
-  block: HTMLElement | null
-  quote: HTMLElement | null
-  attribution: HTMLElement | null
+  // the "Tap anywhere" hint, centred at the bottom by CSS
+  hint: HTMLElement | null
   onDone: () => void
 }
 
 const TONES: Tone[] = ["fg", "m", "l"]
 const PLAY_MS = 2800
 
-// quote timing, in ms
-const ENTER_MS = 800 // dandelion fades in alone before the quote starts
-const LINE_MS = 750 // each quote line starts as the one before settles
-const RISE_MS = 1000 // each line's fade and 6px lift
-const EXIT_MS = 600 // the quote's fade out and down on tap
-// Once the visitor taps through, the quote is skipped when they come back to
-// the homepage within the site. A reload starts it over, so the quote shows
-// on every fresh visit and every refresh.
-let quoteSeen = false
+// the hint fades in this long after the dandelion starts to, in ms
+const HINT_DELAY_MS = 1800
+const HINT_FADE_MS = 600
 
 // Geometry in units of the head's radius R, from the head's centre. The head
 // top sits ~1.08R up. The stem drops straight down, then bows down and to
-// the left (a cubic curve), and ends behind the quote, which sits in the
-// bottom-left corner of the screen.
+// the left (a cubic curve).
 const HEAD_UP = 1.08
 const STEM: [number, number][] = [
   [0, 0.14],
@@ -99,9 +87,7 @@ export function startDandelionIntro({
   overlay,
   canvas,
   page,
-  block,
-  quote,
-  attribution,
+  hint,
   onDone,
 }: IntroElements): () => void {
   const ctx = canvas.getContext("2d")
@@ -128,19 +114,7 @@ export function startDandelionIntro({
   let finished = false
   let geo = { R: 0, cx: 0, cy: 0 }
 
-  const showQuote = !!(block && quote && attribution) && !quoteSeen
-  const words = quote
-    ? Array.from(quote.querySelectorAll<HTMLElement>("[data-word]"))
-    : []
-  let lineTops: number[] = [] // y of each quote line, top of screen = 0
-  let lineOf: number[] = [] // quote line of each word
-  let enterAt = 0 // when the entrance started (0 = not yet)
   let fadeInAt = 0
-  if (block && !showQuote) {
-    // dandelion only
-    if (quote) quote.style.display = "none"
-    if (attribution) attribution.style.display = "none"
-  }
 
   let seed = 7
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
@@ -361,43 +335,6 @@ export function startDandelionIntro({
     return out
   }
 
-  // Place the quote block under the dandelion and group its words into
-  // lines. Positions come from layout (offsetTop), so the entrance lift
-  // doesn't shift them.
-
-  function groupLines() {
-    lineTops = []
-    lineOf = []
-    let lastTop = -Infinity
-    for (const w of words) {
-      if (w.offsetTop > lastTop + 4) {
-        lastTop = w.offsetTop
-        lineTops.push(w.offsetTop)
-      }
-      lineOf.push(lineTops.length - 1)
-    }
-  }
-
-  // Balance the quote's lines: the narrowest width that keeps the same
-  // number of lines, so they come out close to even.
-  function balanceQuote() {
-    if (!showQuote || !quote || !words.length) return
-    quote.style.maxWidth = ""
-    groupLines()
-    const lines = lineTops.length
-    if (lines < 2) return
-    let lo = quote.clientWidth / lines
-    let hi = quote.clientWidth
-    for (let i = 0; i < 12 && hi - lo > 1; i++) {
-      const mid = (lo + hi) / 2
-      quote.style.maxWidth = `${mid}px`
-      groupLines()
-      if (lineTops.length > lines) lo = mid
-      else hi = mid
-    }
-    quote.style.maxWidth = `${Math.ceil(hi)}px`
-  }
-
   function layout() {
     const dpr = Math.min(devicePixelRatio || 1, 2)
     W = innerWidth
@@ -414,7 +351,6 @@ export function startDandelionIntro({
     // above the screen's middle, where centred things look centred. The stem
     // sweeps left, so the figure moves right by a tenth of R to balance it.
     const margin = 40
-    balanceQuote()
     const fig = HEAD_UP + STEM_END
     const R = Math.max(40, Math.min(W * 0.24, H * 0.2, (H - 2 * margin) / fig))
     const OPTICAL_DOWN = (STEM_END - HEAD_UP) / 4
@@ -422,7 +358,6 @@ export function startDandelionIntro({
     let cy = H * 0.48 - OPTICAL_DOWN * R
     // keep the whole figure on screen
     cy = Math.min(Math.max(cy, margin + HEAD_UP * R), H - margin - STEM_END * R)
-    if (block) block.style.visibility = "visible"
     let D = buildDandelion()
     const T = sampleHomepage().sort((a, b) => a[0] - b[0])
     // every target gets a dot: reuse dots if the text needs more
@@ -594,38 +529,21 @@ export function startDandelionIntro({
     onDone()
   }
 
-  function show(el: HTMLElement | null, delay: number) {
-    if (!el) return
-    el.style.transition = reduced.matches
-      ? "none"
-      : `opacity ${RISE_MS}ms ease-out ${delay}ms, ` +
-        `transform ${RISE_MS}ms cubic-bezier(.2,.7,.2,1) ${delay}ms`
-    el.style.opacity = "1"
-    el.style.transform = "none"
-  }
-
-  // Dandelion first; then the quote line by line, and its attribution.
+  // Dandelion first; the hint comes in after a pause.
   function enter() {
-    enterAt = performance.now()
-    if (!showQuote) return
-    const lines = lineTops.length
-    words.forEach((w, i) => show(w, ENTER_MS + (lineOf[i] ?? 0) * LINE_MS))
-    // the attribution comes in on the next beat after the last line
-    const attrAt = ENTER_MS + lines * LINE_MS
-    show(attribution, attrAt)
+    if (!hint) return
+    hint.style.transition = reduced.matches
+      ? "none"
+      : `opacity ${HINT_FADE_MS}ms ease-out ${HINT_DELAY_MS}ms`
+    hint.style.opacity = "1"
   }
 
   function play() {
     if (playing || finished) return
     playing = true
-    quoteSeen = true
-    if (block) {
-      // the quote fades out and down while the dandelion blows away
-      block.style.transition = reduced.matches
-        ? "opacity 500ms ease-out"
-        : `opacity ${EXIT_MS}ms ease-in, transform ${EXIT_MS}ms ease-in`
-      block.style.opacity = "0"
-      if (!reduced.matches) block.style.transform = "translateY(12px)"
+    if (hint) {
+      hint.style.transition = "opacity 300ms ease-in"
+      hint.style.opacity = "0"
     }
     const t0 = performance.now()
     const dur = reduced.matches ? 500 : PLAY_MS
