@@ -30,11 +30,9 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  colorScheme: "light dark",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
-  ],
+  // the site is dark only, whatever the device's setting
+  colorScheme: "dark",
+  themeColor: "#0a0a0a",
 }
 
 export default function RootLayout({
@@ -45,7 +43,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={cn("antialiased", geist.variable, geistMono.variable)}
+      className={cn("dark antialiased", geist.variable, geistMono.variable)}
     >
       <body>{children}</body>
     </html>

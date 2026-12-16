@@ -4,14 +4,25 @@ import * as React from "react"
 
 import { startDandelionIntro } from "@/lib/dandelion-intro"
 
-// Covers the homepage with a dot dandelion. On tap (or Enter / Space), the
-// seeds blow apart and settle onto the homepage text, then this unmounts.
-// The homepage itself stays in the DOM underneath, so screen readers and
-// search engines read it as usual.
+const QUOTE =
+  "In the beginner’s mind there are many possibilities, but in the expert’s mind there are few."
+const AUTHOR = "Shunryu Suzuki"
+const QUOTE_WORDS = QUOTE.split(" ")
+
+// Starting state for the entrance: hidden and 6px low. The intro engine
+// animates these in once the dandelion is up.
+const hidden = { opacity: 0, transform: "translateY(6px)" }
+
+// Covers the homepage with a dot dandelion and a quote. On a tap, scroll or
+// swipe (or Enter / Space), the seeds blow apart and settle onto the homepage
+// text while the quote fades away, then this unmounts. The homepage itself stays in the DOM
+// underneath, so screen readers and search engines read it as usual.
 function DandelionIntro({ targetId }: { targetId: string }) {
   const overlayRef = React.useRef<HTMLDivElement>(null)
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
-  const hintRef = React.useRef<HTMLParagraphElement>(null)
+  const blockRef = React.useRef<HTMLDivElement>(null)
+  const quoteRef = React.useRef<HTMLParagraphElement>(null)
+  const authorRef = React.useRef<HTMLSpanElement>(null)
   const [done, setDone] = React.useState(false)
 
   React.useEffect(() => {
@@ -27,8 +38,10 @@ function DandelionIntro({ targetId }: { targetId: string }) {
     return startDandelionIntro({
       overlay,
       canvas,
-      hint: hintRef.current,
       page,
+      block: blockRef.current,
+      quote: quoteRef.current,
+      attribution: authorRef.current,
       onDone: () => setDone(true),
     })
   }, [targetId])
@@ -56,13 +69,28 @@ function DandelionIntro({ targetId }: { targetId: string }) {
           aria-hidden
           className="absolute inset-0 block size-full"
         />
-        <p
-          ref={hintRef}
+        <div
+          ref={blockRef}
           aria-hidden
-          className="absolute inset-x-0 bottom-[max(32px,env(safe-area-inset-bottom))] text-center font-mono text-xs/[18px] font-light text-muted-foreground transition-opacity duration-300"
+          className="invisible absolute inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] px-6 select-none sm:bottom-10 sm:px-10"
         >
-          Tap
-        </p>
+          {/* same text style as the Today paragraph on the homepage */}
+          <p ref={quoteRef} className="max-w-md text-muted-foreground">
+            {QUOTE_WORDS.map((word, i) => (
+              <React.Fragment key={i}>
+                {i > 0 && " "}
+                <span data-word className="inline-block" style={hidden}>
+                  {word}
+                </span>
+              </React.Fragment>
+            ))}
+          </p>
+          <p className="mt-3 font-mono text-xs/[18px] font-light text-muted-foreground">
+            <span ref={authorRef} className="block" style={hidden}>
+              {AUTHOR}
+            </span>
+          </p>
+        </div>
       </div>
     </>
   )

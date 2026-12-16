@@ -1,6 +1,16 @@
 // Dandelion intro: a dandelion drawn in dots that, on tap, blows apart and
 // settles onto the homepage text underneath it.
 //
+// Sequence (each load)
+// - The dandelion fades in. Once it has, a quote rises in below it,
+//   line by line, then its attribution, which stays.
+// - On a tap, a scroll or swipe, or Enter, Space, Down or Page Down, the
+//   dandelion blows apart onto the page text while the quote fades out and
+//   down. Any of these at any point skips ahead to this. A scroll only
+//   starts the blow: it plays at its own pace, the same as after a tap.
+// - Coming back to the homepage within the site skips the quote and shows
+//   only the dandelion. A reload shows the quote again.
+//
 // How it works
 // - The dandelion is a sphere of seed filaments in 3D, projected to 2D every
 //   frame so it can turn slowly.
@@ -39,13 +49,40 @@ type Particle = {
 export type IntroElements = {
   overlay: HTMLElement
   canvas: HTMLCanvasElement
-  hint: HTMLElement | null
   page: HTMLElement
+  // the quote and its attribution, pinned to the screen's bottom-left
+  // corner by CSS, apart from the dandelion
+  block: HTMLElement | null
+  quote: HTMLElement | null
+  attribution: HTMLElement | null
   onDone: () => void
 }
 
 const TONES: Tone[] = ["fg", "m", "l"]
 const PLAY_MS = 2800
+
+// quote timing, in ms
+const ENTER_MS = 800 // dandelion fades in alone before the quote starts
+const LINE_MS = 750 // each quote line starts as the one before settles
+const RISE_MS = 1000 // each line's fade and 6px lift
+const EXIT_MS = 600 // the quote's fade out and down on tap
+// Once the visitor taps through, the quote is skipped when they come back to
+// the homepage within the site. A reload starts it over, so the quote shows
+// on every fresh visit and every refresh.
+let quoteSeen = false
+
+// Geometry in units of the head's radius R, from the head's centre. The head
+// top sits ~1.08R up. The stem drops straight down, then bows down and to
+// the left (a cubic curve), and ends behind the quote, which sits in the
+// bottom-left corner of the screen.
+const HEAD_UP = 1.08
+const STEM: [number, number][] = [
+  [0, 0.14],
+  [0.02, 1.0],
+  [-0.12, 1.75],
+  [-0.85, 2.55],
+]
+const STEM_END = STEM[3][1]
 
 function probeColor(css: string, prop: "color" | "backgroundColor") {
   const el = document.createElement("span")
@@ -61,8 +98,10 @@ function probeColor(css: string, prop: "color" | "backgroundColor") {
 export function startDandelionIntro({
   overlay,
   canvas,
-  hint,
   page,
+  block,
+  quote,
+  attribution,
   onDone,
 }: IntroElements): () => void {
   const ctx = canvas.getContext("2d")
@@ -88,6 +127,20 @@ export function startDandelionIntro({
   let playing = false
   let finished = false
   let geo = { R: 0, cx: 0, cy: 0 }
+
+  const showQuote = !!(block && quote && attribution) && !quoteSeen
+  const words = quote
+    ? Array.from(quote.querySelectorAll<HTMLElement>("[data-word]"))
+    : []
+  let lineTops: number[] = [] // y of each quote line, top of screen = 0
+  let lineOf: number[] = [] // quote line of each word
+  let enterAt = 0 // when the entrance started (0 = not yet)
+  let fadeInAt = 0
+  if (block && !showQuote) {
+    // dandelion only
+    if (quote) quote.style.display = "none"
+    if (attribution) attribution.style.display = "none"
+  }
 
   let seed = 7
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646
@@ -152,12 +205,38 @@ export function startDandelionIntro({
         tip: 0,
       })
     }
-    for (let i = 0; i < 110; i++) {
-      const t = i / 109
+    // stem: dots spaced evenly along the curve, tip = how far down it
+    const bez = (t: number) => {
+      const u = 1 - t
+      const w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t]
+      return [0, 1].map((j) =>
+        STEM.reduce((acc, pt, i) => acc + pt[j] * w[i], 0)
+      ) as [number, number]
+    }
+    const along: [number, number, number][] = [] // x, y, length so far
+    let len = 0
+    for (let i = 0; i <= 200; i++) {
+      const pt = bez(i / 200)
+      if (i) {
+        const [px, py] = along[i - 1]
+        len += Math.hypot(pt[0] - px, pt[1] - py)
+      }
+      along.push([pt[0], pt[1], len])
+    }
+    const n = 140
+    for (let i = 0, k = 0; i < n; i++) {
+      const at = (i / (n - 1)) * len
+      while (k < along.length - 2 && along[k + 1][2] < at) k++
+      const [x0, y0, l0] = along[k]
+      const [x1, y1, l1] = along[k + 1]
+      const f = l1 > l0 ? (at - l0) / (l1 - l0) : 0
       pts.push({
-        s: [Math.sin(t * 1.6) * 0.18 + (rnd() - 0.5) * 0.012, 0.16 + t * 2.2],
+        s: [
+          x0 + (x1 - x0) * f + (rnd() - 0.5) * 0.012,
+          y0 + (y1 - y0) * f + (rnd() - 0.5) * 0.012,
+        ],
         kind: "stalk",
-        tip: -t,
+        tip: -i / (n - 1),
       })
     }
     return pts
@@ -218,8 +297,22 @@ export function startDandelionIntro({
       if (r.top < H)
         for (let x = r.left; x < r.right; x += 6) o.fillRect(x, r.top, 3, 1.5)
     }
-    const w = oc.width
-    const img = o.getImageData(0, 0, w, oc.height).data
+    return pickDots(o, oc.width, oc.height, k, 7000, (r, g, b) =>
+      r > g && r > b ? "fg" : g > b ? "m" : "l"
+    )
+  }
+
+  // Pick dots from the inked pixels of an offscreen canvas, in random order,
+  // skipping any too close to one already picked: even coverage, no grid.
+  function pickDots(
+    o: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    k: number,
+    cap: number,
+    toneOf: (r: number, g: number, b: number) => Tone
+  ): Target[] {
+    const img = o.getImageData(0, 0, w, h).data
     const cand: number[] = []
     for (let i = 0, j = 3; j < img.length; i++, j += 4)
       if (img[j] > 110) cand.push(i)
@@ -227,8 +320,6 @@ export function startDandelionIntro({
       const j = Math.floor(rnd() * (i + 1))
       ;[cand[i], cand[j]] = [cand[j], cand[i]]
     }
-    // Pick dots in random order, skipping any too close to one already
-    // picked: even coverage with no grid pattern.
     let md = 1.15
     let out: Target[] = []
     for (;;) {
@@ -257,23 +348,54 @@ export function startDandelionIntro({
           }
         if (!ok) continue
         const j = i * 4
-        const tone: Tone =
-          img[j] > img[j + 1] && img[j] > img[j + 2]
-            ? "fg"
-            : img[j + 1] > img[j + 2]
-              ? "m"
-              : "l"
-        const pt: Target = [x, y, tone]
+        const pt: Target = [x, y, toneOf(img[j], img[j + 1], img[j + 2])]
         const key = gy * gw + gx
         const list = grid.get(key)
         if (list) list.push(pt)
         else grid.set(key, [pt])
         out.push(pt)
       }
-      if (out.length <= 7000 || md > 3) break
+      if (out.length <= cap || md > 3) break
       md += 0.25
     }
     return out
+  }
+
+  // Place the quote block under the dandelion and group its words into
+  // lines. Positions come from layout (offsetTop), so the entrance lift
+  // doesn't shift them.
+
+  function groupLines() {
+    lineTops = []
+    lineOf = []
+    let lastTop = -Infinity
+    for (const w of words) {
+      if (w.offsetTop > lastTop + 4) {
+        lastTop = w.offsetTop
+        lineTops.push(w.offsetTop)
+      }
+      lineOf.push(lineTops.length - 1)
+    }
+  }
+
+  // Balance the quote's lines: the narrowest width that keeps the same
+  // number of lines, so they come out close to even.
+  function balanceQuote() {
+    if (!showQuote || !quote || !words.length) return
+    quote.style.maxWidth = ""
+    groupLines()
+    const lines = lineTops.length
+    if (lines < 2) return
+    let lo = quote.clientWidth / lines
+    let hi = quote.clientWidth
+    for (let i = 0; i < 12 && hi - lo > 1; i++) {
+      const mid = (lo + hi) / 2
+      quote.style.maxWidth = `${mid}px`
+      groupLines()
+      if (lineTops.length > lines) lo = mid
+      else hi = mid
+    }
+    quote.style.maxWidth = `${Math.ceil(hi)}px`
   }
 
   function layout() {
@@ -284,9 +406,26 @@ export function startDandelionIntro({
     canvas.height = Math.round(H * dpr)
     c2d.setTransform(dpr, 0, 0, dpr, 0, 0)
     readColors()
+    // The dandelion is centred as one figure, head and stem together, not
+    // by its head. Its bounding box runs from the head's top (1.08R up) to
+    // the stem's end (2.55R down), so its middle sits 0.74R below the head's
+    // centre. The head carries most of the weight, so the point we centre is
+    // halfway between the head's centre and that middle. It goes a touch
+    // above the screen's middle, where centred things look centred. The stem
+    // sweeps left, so the figure moves right by a tenth of R to balance it.
+    const margin = 40
+    balanceQuote()
+    const fig = HEAD_UP + STEM_END
+    const R = Math.max(40, Math.min(W * 0.24, H * 0.2, (H - 2 * margin) / fig))
+    const OPTICAL_DOWN = (STEM_END - HEAD_UP) / 4
+    const cx = W / 2 + 0.1 * R
+    let cy = H * 0.48 - OPTICAL_DOWN * R
+    // keep the whole figure on screen
+    cy = Math.min(Math.max(cy, margin + HEAD_UP * R), H - margin - STEM_END * R)
+    if (block) block.style.visibility = "visible"
     let D = buildDandelion()
     const T = sampleHomepage().sort((a, b) => a[0] - b[0])
-    // every target gets a dot: reuse dandelion dots if the text needs more
+    // every target gets a dot: reuse dots if the text needs more
     if (T.length > D.length) {
       const base = D
       D = Array.from(
@@ -294,9 +433,6 @@ export function startDandelionIntro({
         (_, i) => base[Math.floor((i * base.length) / T.length)]
       )
     }
-    const R = Math.min(W, H) * 0.24
-    const cx = W / 2
-    const cy = H * 0.38
     D.forEach((d) => {
       d.x0 = d.v ? cx + d.v[0] * R : cx + (d.s ? d.s[0] : 0) * R
     })
@@ -355,6 +491,7 @@ export function startDandelionIntro({
     const reveal = ss(0.72, 0.9, p)
     const handoff = ss(0.78, 0.98, p)
     const shrink = 1 - 0.7 * handoff
+    const fadeIn = ss(0, 600, now - fadeInAt)
     const { R, cx, cy } = geo
     const cr = Math.cos(rot)
     const sr = Math.sin(rot)
@@ -378,12 +515,13 @@ export function startDandelionIntro({
         const f = 3 / (3 + z2)
         sx = cx + x1 * R * f
         sy = cy + y1 * R * f
-        sa = 0.35 + 0.65 * ((1 - z2) / 2)
+        sa = (0.35 + 0.65 * ((1 - z2) / 2)) * fadeIn
       } else {
         const s = q.d.s ?? [0, 0]
         sx = cx + s[0] * R
         sy = cy + s[1] * R
-        sa = 0.55
+        // the stem thins out toward its end
+        sa = 0.55 * (1 - 0.5 * ss(0.7, 1, -q.d.tip)) * fadeIn
       }
       let x: number
       let y: number
@@ -441,7 +579,6 @@ export function startDandelionIntro({
       }
     }
     c2d.globalAlpha = 1
-    if (hint) hint.style.opacity = p > 0.02 ? "0" : "1"
     if (p >= 1) {
       finish()
       return
@@ -457,9 +594,39 @@ export function startDandelionIntro({
     onDone()
   }
 
+  function show(el: HTMLElement | null, delay: number) {
+    if (!el) return
+    el.style.transition = reduced.matches
+      ? "none"
+      : `opacity ${RISE_MS}ms ease-out ${delay}ms, ` +
+        `transform ${RISE_MS}ms cubic-bezier(.2,.7,.2,1) ${delay}ms`
+    el.style.opacity = "1"
+    el.style.transform = "none"
+  }
+
+  // Dandelion first; then the quote line by line, and its attribution.
+  function enter() {
+    enterAt = performance.now()
+    if (!showQuote) return
+    const lines = lineTops.length
+    words.forEach((w, i) => show(w, ENTER_MS + (lineOf[i] ?? 0) * LINE_MS))
+    // the attribution comes in on the next beat after the last line
+    const attrAt = ENTER_MS + lines * LINE_MS
+    show(attribution, attrAt)
+  }
+
   function play() {
     if (playing || finished) return
     playing = true
+    quoteSeen = true
+    if (block) {
+      // the quote fades out and down while the dandelion blows away
+      block.style.transition = reduced.matches
+        ? "opacity 500ms ease-out"
+        : `opacity ${EXIT_MS}ms ease-in, transform ${EXIT_MS}ms ease-in`
+      block.style.opacity = "0"
+      if (!reduced.matches) block.style.transform = "translateY(12px)"
+    }
     const t0 = performance.now()
     const dur = reduced.matches ? 500 : PLAY_MS
     const tick = (now: number) => {
@@ -476,6 +643,22 @@ export function startDandelionIntro({
       play()
     }
   }
+  // A scroll or swipe starts the blow, the same as a tap. It only starts it:
+  // the blow then plays at its own pace, not tied to how far they scroll.
+  const onWheel = (e: WheelEvent) => {
+    if (Math.abs(e.deltaY) > 2 || Math.abs(e.deltaX) > 2) play()
+  }
+  let touchX = 0
+  let touchY = 0
+  const onTouchStart = (e: TouchEvent) => {
+    touchX = e.touches[0]?.clientX ?? 0
+    touchY = e.touches[0]?.clientY ?? 0
+  }
+  const onTouchMove = (e: TouchEvent) => {
+    const t = e.touches[0]
+    if (!t) return
+    if (Math.hypot(t.clientX - touchX, t.clientY - touchY) > 24) play()
+  }
   let resizeTimer = 0
   const onResize = () => {
     if (playing) return
@@ -489,6 +672,9 @@ export function startDandelionIntro({
   }
 
   overlay.addEventListener("click", onClick)
+  addEventListener("wheel", onWheel, { passive: true })
+  overlay.addEventListener("touchstart", onTouchStart, { passive: true })
+  overlay.addEventListener("touchmove", onTouchMove, { passive: true })
   addEventListener("keydown", onKey)
   addEventListener("resize", onResize)
   scheme.addEventListener("change", onScheme)
@@ -497,6 +683,9 @@ export function startDandelionIntro({
     cancelAnimationFrame(raf)
     clearTimeout(resizeTimer)
     overlay.removeEventListener("click", onClick)
+    removeEventListener("wheel", onWheel)
+    overlay.removeEventListener("touchstart", onTouchStart)
+    overlay.removeEventListener("touchmove", onTouchMove)
     removeEventListener("keydown", onKey)
     removeEventListener("resize", onResize)
     scheme.removeEventListener("change", onScheme)
@@ -507,8 +696,12 @@ export function startDandelionIntro({
   Promise.resolve(fonts ? fonts.ready : undefined).then(() => {
     if (cancelled) return
     layout()
-    last = performance.now()
+    last = fadeInAt = performance.now()
     raf = requestAnimationFrame(frame)
+    // let the hidden starting styles paint before the entrance transitions
+    requestAnimationFrame(() => {
+      if (!cancelled && !playing) enter()
+    })
   })
 
   return () => {
