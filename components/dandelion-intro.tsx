@@ -74,9 +74,10 @@ function DandelionIntro({ targetId }: { targetId: string }) {
         <div
           ref={blockRef}
           aria-hidden
-          className="invisible absolute inset-x-0 top-0 mx-auto max-w-[752px] px-6 select-none"
+          className="invisible absolute inset-x-0 bottom-[max(2.5rem,env(safe-area-inset-bottom))] px-6 select-none sm:px-10"
         >
-          <p ref={quoteRef} className="text-lg/7 text-foreground">
+          {/* same text style as the Today paragraph on the homepage */}
+          <p ref={quoteRef} className="max-w-md text-muted-foreground">
             {QUOTE_WORDS.map((word, i) => (
               <React.Fragment key={i}>
                 {i > 0 && " "}

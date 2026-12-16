@@ -70,8 +70,8 @@ const SEEN_KEY = "intro-quote-seen"
 
 // Geometry in units of the head's radius R, from the head's centre. The head
 // top sits ~1.08R up. The stem drops straight down, then bows down and to
-// the left (a cubic curve), and runs behind the quote, which starts QUOTE_Y
-// down.
+// the left (a cubic curve), and ends behind the quote, which sits in the
+// bottom-left corner of the screen.
 const HEAD_UP = 1.08
 const STEM: [number, number][] = [
   [0, 0.14],
@@ -80,7 +80,7 @@ const STEM: [number, number][] = [
   [-0.85, 2.55],
 ]
 const STEM_END = STEM[3][1]
-const QUOTE_Y = 1.6
+const STEM_LEFT = -STEM[3][0]
 
 function probeColor(css: string, prop: "color" | "backgroundColor") {
   const el = document.createElement("span")
@@ -141,10 +141,9 @@ export function startDandelionIntro({
   let handoffTimer = 0
   let fadeInAt = 0
   if (block && !showQuote) {
-    // hint only: drop the quote and centre the hint under the stem
+    // hint only: drop the quote, keep the hint in the corner
     if (quote) quote.style.display = "none"
     if (attribution) attribution.style.display = "none"
-    block.style.textAlign = "center"
   }
 
   let seed = 7
@@ -369,12 +368,6 @@ export function startDandelionIntro({
   // Place the quote block under the dandelion and group its words into
   // lines. Positions come from layout (offsetTop), so the entrance lift
   // doesn't shift them.
-  function placeBlock(y: number) {
-    if (!block) return
-    block.style.top = `${y}px`
-    block.style.visibility = "visible"
-    groupLines()
-  }
 
   function groupLines() {
     lineTops = []
@@ -419,30 +412,39 @@ export function startDandelionIntro({
     readColors()
     // Fit the dandelion (head and stalk) and the block under it into the
     // screen, and centre the pair vertically.
-    // With the quote, the stem runs down behind it; without, the hint sits
-    // just under the stem's end.
+    // The block is pinned to the bottom-left corner by CSS. With the quote,
+    // the dandelion stands over it and its stem ends on the quote's text;
+    // without, the dandelion is centred in the space above the hint.
     const margin = 40
     balanceQuote()
-    const bh = block ? block.offsetHeight : 0
-    const avail = H - 2 * margin
-    const blockY = showQuote ? QUOTE_Y : STEM_END
-    const gap = showQuote ? 0 : 28
-    const R = Math.max(
-      40,
-      Math.min(
-        W * 0.24,
-        H * 0.2,
-        avail / (HEAD_UP + STEM_END),
-        (avail - bh - gap) / (HEAD_UP + blockY)
+    const br = block?.getBoundingClientRect()
+    const blockTop = br ? br.top : H - margin
+    let R: number
+    let cx: number
+    let cy: number
+    if (showQuote && br && quote) {
+      groupLines()
+      const qr = quote.getBoundingClientRect()
+      const endY = blockTop + br.height * 0.6
+      R = Math.max(
+        40,
+        Math.min(W * 0.24, H * 0.2, (endY - margin) / (HEAD_UP + STEM_END))
       )
-    )
-    const height =
-      HEAD_UP * R + Math.max(STEM_END * R, blockY * R + gap + bh)
-    const top = Math.max(margin, (H - height) / 2)
-    // nudge the head right so the head and the leftward stem sit centred
-    const cx = W / 2 + 0.25 * R
-    const cy = top + HEAD_UP * R
-    placeBlock(cy + blockY * R + gap)
+      cy = endY - STEM_END * R
+      // the stem's end lands about two thirds across the quote's text
+      const endX = qr.left + qr.width * 0.65
+      cx = Math.max(R + 16, Math.min(W / 2 + 0.25 * R, endX + STEM_LEFT * R))
+    } else {
+      const avail = blockTop - 28 - margin
+      R = Math.max(
+        40,
+        Math.min(W * 0.24, H * 0.2, avail / (HEAD_UP + STEM_END))
+      )
+      cy = margin + (avail - (HEAD_UP + STEM_END) * R) / 2 + HEAD_UP * R
+      // nudge the head right so the head and the leftward stem sit centred
+      cx = W / 2 + 0.25 * R
+    }
+    if (block) block.style.visibility = "visible"
     let D = buildDandelion()
     const T = sampleHomepage().sort((a, b) => a[0] - b[0])
     // every target gets a dot: reuse dots if the text needs more
