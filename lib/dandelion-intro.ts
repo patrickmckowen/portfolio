@@ -1,13 +1,14 @@
 // Dandelion intro: a dandelion drawn in dots that, on tap, blows apart and
 // settles onto the homepage text underneath it.
 //
-// Sequence (first time in a visit)
-// - The dandelion fades in. Half a second later a quote rises in below it,
+// Sequence (each load)
+// - The dandelion fades in. Once it has, a quote rises in below it,
 //   line by line, then its attribution. After a reading pause the
-//   attribution crossfades into the "Tap anywhere" hint in the same line.
+//   "Tap anywhere" hint fades in under the attribution, which stays.
 // - On tap the dandelion blows apart onto the page text while the quote
 //   fades out and down. A tap at any point skips ahead to this.
-// - Later loads in the same visit skip the quote and show the hint.
+// - Coming back to the homepage within the site skips the quote and shows
+//   only the hint. A reload shows the quote again.
 //
 // How it works
 // - The dandelion is a sphere of seed filaments in 3D, projected to 2D every
@@ -83,7 +84,6 @@ const STEM: [number, number][] = [
   [-0.85, 2.55],
 ]
 const STEM_END = STEM[3][1]
-const STEM_LEFT = -STEM[3][0]
 
 function probeColor(css: string, prop: "color" | "backgroundColor") {
   const el = document.createElement("span")
@@ -409,37 +409,22 @@ export function startDandelionIntro({
     canvas.height = Math.round(H * dpr)
     c2d.setTransform(dpr, 0, 0, dpr, 0, 0)
     readColors()
-    // Fit the dandelion (head and stalk) and the block under it into the
-    // screen, and centre the pair vertically.
-    // The block is pinned to the bottom-left corner by CSS, and the
-    // dandelion is always centred across the screen. Where its stem's end
-    // falls over the quote's text (phones), the stem runs down onto the
-    // quote's first line. Elsewhere the dandelion sits a little above the
-    // middle of the space over the quote, clear of it.
+    // The dandelion is centred as one figure, head and stem together, not
+    // by its head. Its bounding box runs from the head's top (1.08R up) to
+    // the stem's end (2.55R down), so its middle sits 0.74R below the head's
+    // centre. The head carries most of the weight, so the point we centre is
+    // halfway between the head's centre and that middle. It goes a touch
+    // above the screen's middle, where centred things look centred. The stem
+    // sweeps left, so the figure moves right by a tenth of R to balance it.
     const margin = 40
     balanceQuote()
-    const br = block?.getBoundingClientRect()
-    const blockTop = br ? br.top : H - margin
-    const cx = W / 2
-    const fit = (space: number) =>
-      Math.max(40, Math.min(W * 0.24, H * 0.2, space / (HEAD_UP + STEM_END)))
-    let R = fit(blockTop - 32 - margin)
-    let cy = 0
-    const qr = showQuote && quote ? quote.getBoundingClientRect() : null
-    const endX = cx - STEM_LEFT * R
-    if (
-      qr &&
-      endX > qr.left + qr.width * 0.15 &&
-      endX < qr.right - qr.width * 0.15
-    ) {
-      const endY = blockTop + Math.min(qr.height, 24) * 0.6
-      R = fit(endY - margin)
-      cy = endY - STEM_END * R
-    } else {
-      const space = blockTop - 32 - margin
-      const fig = (HEAD_UP + STEM_END) * R
-      cy = margin + (space - fig) * 0.46 + HEAD_UP * R
-    }
+    const fig = HEAD_UP + STEM_END
+    const R = Math.max(40, Math.min(W * 0.24, H * 0.2, (H - 2 * margin) / fig))
+    const OPTICAL_DOWN = (STEM_END - HEAD_UP) / 4
+    const cx = W / 2 + 0.1 * R
+    let cy = H * 0.48 - OPTICAL_DOWN * R
+    // keep the whole figure on screen
+    cy = Math.min(Math.max(cy, margin + HEAD_UP * R), H - margin - STEM_END * R)
     if (block) block.style.visibility = "visible"
     let D = buildDandelion()
     const T = sampleHomepage().sort((a, b) => a[0] - b[0])
@@ -623,18 +608,14 @@ export function startDandelionIntro({
   }
 
   function handoffToHint() {
-    if (attribution) {
-      attribution.style.transition = "opacity 300ms ease-in"
-      attribution.style.opacity = "0"
-    }
     if (hint) {
-      hint.style.transition = "opacity 450ms ease-out 200ms"
+      hint.style.transition = "opacity 450ms ease-out"
       hint.style.opacity = "1"
     }
   }
 
   // Dandelion first; then the quote line by line, its attribution, a
-  // reading pause, and the hint in the attribution's place.
+  // reading pause, and the hint below the attribution.
   function enter() {
     enterAt = performance.now()
     if (!showQuote) {

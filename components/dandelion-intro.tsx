@@ -87,13 +87,13 @@ function DandelionIntro({ targetId }: { targetId: string }) {
               </React.Fragment>
             ))}
           </p>
-          <p className="mt-3 grid font-mono text-xs/[18px] font-light text-muted-foreground">
-            <span ref={authorRef} className="[grid-area:1/1]" style={hidden}>
+          <p className="mt-3 font-mono text-xs/[18px] font-light text-muted-foreground">
+            <span ref={authorRef} className="block" style={hidden}>
               {AUTHOR}
             </span>
             <span
               ref={hintRef}
-              className="[grid-area:1/1]"
+              className="mt-6 block"
               style={{ opacity: 0 }}
             >
               Tap anywhere
