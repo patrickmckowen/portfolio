@@ -9,9 +9,9 @@ const QUOTE =
 const AUTHOR = "Shunryu Suzuki"
 const QUOTE_WORDS = QUOTE.split(" ")
 
-// Starting state for the entrance: hidden and 4px low. The intro engine
+// Starting state for the entrance: hidden and 6px low. The intro engine
 // animates these in once the dandelion is up.
-const hidden = { opacity: 0, transform: "translateY(4px)" }
+const hidden = { opacity: 0, transform: "translateY(6px)" }
 
 // Covers the homepage with a dot dandelion and a quote. On tap (or Enter /
 // Space), the seeds and the quote's letters blow apart and settle onto the
@@ -74,7 +74,7 @@ function DandelionIntro({ targetId }: { targetId: string }) {
         <div
           ref={blockRef}
           aria-hidden
-          className="invisible absolute inset-x-0 bottom-[max(2.5rem,env(safe-area-inset-bottom))] px-6 select-none sm:px-10"
+          className="invisible absolute inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] px-6 select-none sm:bottom-10 sm:px-10"
         >
           {/* same text style as the Today paragraph on the homepage */}
           <p ref={quoteRef} className="max-w-md text-muted-foreground">

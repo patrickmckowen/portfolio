@@ -61,11 +61,11 @@ const TONES: Tone[] = ["fg", "m", "l"]
 const PLAY_MS = 2800
 
 // quote timing, in ms
-const ENTER_MS = 500 // dandelion alone before the quote starts
+const ENTER_MS = 800 // dandelion fades in alone before the quote starts
 const LINE_MS = 750 // each quote line starts as the one before settles
-const RISE_MS = 1000 // each line's fade and 4px lift
+const RISE_MS = 1000 // each line's fade and 6px lift
 const EXIT_MS = 600 // the quote's fade out and down on tap
-const READ_MS = 3000 // reading pause before the hint replaces the attribution
+const READ_MS = 2000 // pause before the hint replaces the attribution
 const SEEN_KEY = "intro-quote-seen"
 
 // Geometry in units of the head's radius R, from the head's centre. The head
@@ -412,37 +412,34 @@ export function startDandelionIntro({
     readColors()
     // Fit the dandelion (head and stalk) and the block under it into the
     // screen, and centre the pair vertically.
-    // The block is pinned to the bottom-left corner by CSS. With the quote,
-    // the dandelion stands over it and its stem ends on the quote's text;
-    // without, the dandelion is centred in the space above the hint.
+    // The block is pinned to the bottom-left corner by CSS, and the
+    // dandelion is always centred across the screen. Where its stem's end
+    // falls over the quote's text (phones), the stem runs down onto the
+    // quote's first line. Elsewhere the dandelion sits a little above the
+    // middle of the space over the quote, clear of it.
     const margin = 40
     balanceQuote()
     const br = block?.getBoundingClientRect()
     const blockTop = br ? br.top : H - margin
-    let R: number
-    let cx: number
-    let cy: number
-    if (showQuote && br && quote) {
-      groupLines()
-      const qr = quote.getBoundingClientRect()
-      const endY = blockTop + br.height * 0.6
-      R = Math.max(
-        40,
-        Math.min(W * 0.24, H * 0.2, (endY - margin) / (HEAD_UP + STEM_END))
-      )
+    const cx = W / 2
+    const fit = (space: number) =>
+      Math.max(40, Math.min(W * 0.24, H * 0.2, space / (HEAD_UP + STEM_END)))
+    let R = fit(blockTop - 32 - margin)
+    let cy = 0
+    const qr = showQuote && quote ? quote.getBoundingClientRect() : null
+    const endX = cx - STEM_LEFT * R
+    if (
+      qr &&
+      endX > qr.left + qr.width * 0.15 &&
+      endX < qr.right - qr.width * 0.15
+    ) {
+      const endY = blockTop + Math.min(qr.height, 24) * 0.6
+      R = fit(endY - margin)
       cy = endY - STEM_END * R
-      // the stem's end lands about two thirds across the quote's text
-      const endX = qr.left + qr.width * 0.65
-      cx = Math.max(R + 16, Math.min(W / 2 + 0.25 * R, endX + STEM_LEFT * R))
     } else {
-      const avail = blockTop - 28 - margin
-      R = Math.max(
-        40,
-        Math.min(W * 0.24, H * 0.2, avail / (HEAD_UP + STEM_END))
-      )
-      cy = margin + (avail - (HEAD_UP + STEM_END) * R) / 2 + HEAD_UP * R
-      // nudge the head right so the head and the leftward stem sit centred
-      cx = W / 2 + 0.25 * R
+      const space = blockTop - 32 - margin
+      const fig = (HEAD_UP + STEM_END) * R
+      cy = margin + (space - fig) * 0.46 + HEAD_UP * R
     }
     if (block) block.style.visibility = "visible"
     let D = buildDandelion()
@@ -652,7 +649,8 @@ export function startDandelionIntro({
     }
     const lines = lineTops.length
     words.forEach((w, i) => show(w, ENTER_MS + (lineOf[i] ?? 0) * LINE_MS))
-    const attrAt = ENTER_MS + lines * LINE_MS + 80
+    // the attribution comes in on the next beat after the last line
+    const attrAt = ENTER_MS + lines * LINE_MS
     show(attribution, attrAt)
     handoffTimer = window.setTimeout(
       handoffToHint,
