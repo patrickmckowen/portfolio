@@ -13,9 +13,9 @@ const QUOTE_WORDS = QUOTE.split(" ")
 // animates these in once the dandelion is up.
 const hidden = { opacity: 0, transform: "translateY(6px)" }
 
-// Covers the homepage with a dot dandelion and a quote. On tap (or Enter /
-// Space), the seeds and the quote's letters blow apart and settle onto the
-// homepage text, then this unmounts. The homepage itself stays in the DOM
+// Covers the homepage with a dot dandelion and a quote. On a tap, scroll or
+// swipe (or Enter / Space), the seeds blow apart and settle onto the homepage
+// text while the quote fades away, then this unmounts. The homepage itself stays in the DOM
 // underneath, so screen readers and search engines read it as usual.
 function DandelionIntro({ targetId }: { targetId: string }) {
   const overlayRef = React.useRef<HTMLDivElement>(null)
@@ -23,7 +23,6 @@ function DandelionIntro({ targetId }: { targetId: string }) {
   const blockRef = React.useRef<HTMLDivElement>(null)
   const quoteRef = React.useRef<HTMLParagraphElement>(null)
   const authorRef = React.useRef<HTMLSpanElement>(null)
-  const hintRef = React.useRef<HTMLSpanElement>(null)
   const [done, setDone] = React.useState(false)
 
   React.useEffect(() => {
@@ -43,7 +42,6 @@ function DandelionIntro({ targetId }: { targetId: string }) {
       block: blockRef.current,
       quote: quoteRef.current,
       attribution: authorRef.current,
-      hint: hintRef.current,
       onDone: () => setDone(true),
     })
   }, [targetId])
@@ -90,13 +88,6 @@ function DandelionIntro({ targetId }: { targetId: string }) {
           <p className="mt-3 font-mono text-xs/[18px] font-light text-muted-foreground">
             <span ref={authorRef} className="block" style={hidden}>
               {AUTHOR}
-            </span>
-            <span
-              ref={hintRef}
-              className="mt-6 block"
-              style={{ opacity: 0 }}
-            >
-              Tap anywhere
             </span>
           </p>
         </div>

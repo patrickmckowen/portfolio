@@ -3,12 +3,13 @@
 //
 // Sequence (each load)
 // - The dandelion fades in. Once it has, a quote rises in below it,
-//   line by line, then its attribution. After a reading pause the
-//   "Tap anywhere" hint fades in under the attribution, which stays.
-// - On tap the dandelion blows apart onto the page text while the quote
-//   fades out and down. A tap at any point skips ahead to this.
+//   line by line, then its attribution, which stays.
+// - On a tap, a scroll or swipe, or Enter, Space, Down or Page Down, the
+//   dandelion blows apart onto the page text while the quote fades out and
+//   down. Any of these at any point skips ahead to this. A scroll only
+//   starts the blow: it plays at its own pace, the same as after a tap.
 // - Coming back to the homepage within the site skips the quote and shows
-//   only the hint. A reload shows the quote again.
+//   only the dandelion. A reload shows the quote again.
 //
 // How it works
 // - The dandelion is a sphere of seed filaments in 3D, projected to 2D every
@@ -49,12 +50,11 @@ export type IntroElements = {
   overlay: HTMLElement
   canvas: HTMLCanvasElement
   page: HTMLElement
-  // the block under the dandelion: quote, then one mono line that holds the
-  // attribution and the hint stacked in the same place
+  // the quote and its attribution, pinned to the screen's bottom-left
+  // corner by CSS, apart from the dandelion
   block: HTMLElement | null
   quote: HTMLElement | null
   attribution: HTMLElement | null
-  hint: HTMLElement | null
   onDone: () => void
 }
 
@@ -66,7 +66,6 @@ const ENTER_MS = 800 // dandelion fades in alone before the quote starts
 const LINE_MS = 750 // each quote line starts as the one before settles
 const RISE_MS = 1000 // each line's fade and 6px lift
 const EXIT_MS = 600 // the quote's fade out and down on tap
-const READ_MS = 2000 // pause before the hint replaces the attribution
 // Once the visitor taps through, the quote is skipped when they come back to
 // the homepage within the site. A reload starts it over, so the quote shows
 // on every fresh visit and every refresh.
@@ -103,7 +102,6 @@ export function startDandelionIntro({
   block,
   quote,
   attribution,
-  hint,
   onDone,
 }: IntroElements): () => void {
   const ctx = canvas.getContext("2d")
@@ -137,10 +135,9 @@ export function startDandelionIntro({
   let lineTops: number[] = [] // y of each quote line, top of screen = 0
   let lineOf: number[] = [] // quote line of each word
   let enterAt = 0 // when the entrance started (0 = not yet)
-  let handoffTimer = 0
   let fadeInAt = 0
   if (block && !showQuote) {
-    // hint only: drop the quote, keep the hint in the corner
+    // dandelion only
     if (quote) quote.style.display = "none"
     if (attribution) attribution.style.display = "none"
   }
@@ -607,41 +604,20 @@ export function startDandelionIntro({
     el.style.transform = "none"
   }
 
-  function handoffToHint() {
-    if (hint) {
-      hint.style.transition = "opacity 450ms ease-out"
-      hint.style.opacity = "1"
-    }
-  }
-
-  // Dandelion first; then the quote line by line, its attribution, a
-  // reading pause, and the hint below the attribution.
+  // Dandelion first; then the quote line by line, and its attribution.
   function enter() {
     enterAt = performance.now()
-    if (!showQuote) {
-      if (hint) {
-        hint.style.transition = reduced.matches
-          ? "none"
-          : `opacity 450ms ease-out ${ENTER_MS}ms`
-        hint.style.opacity = "1"
-      }
-      return
-    }
+    if (!showQuote) return
     const lines = lineTops.length
     words.forEach((w, i) => show(w, ENTER_MS + (lineOf[i] ?? 0) * LINE_MS))
     // the attribution comes in on the next beat after the last line
     const attrAt = ENTER_MS + lines * LINE_MS
     show(attribution, attrAt)
-    handoffTimer = window.setTimeout(
-      handoffToHint,
-      reduced.matches ? READ_MS : attrAt + RISE_MS + READ_MS
-    )
   }
 
   function play() {
     if (playing || finished) return
     playing = true
-    clearTimeout(handoffTimer)
     quoteSeen = true
     if (block) {
       // the quote fades out and down while the dandelion blows away
@@ -667,6 +643,22 @@ export function startDandelionIntro({
       play()
     }
   }
+  // A scroll or swipe starts the blow, the same as a tap. It only starts it:
+  // the blow then plays at its own pace, not tied to how far they scroll.
+  const onWheel = (e: WheelEvent) => {
+    if (Math.abs(e.deltaY) > 2 || Math.abs(e.deltaX) > 2) play()
+  }
+  let touchX = 0
+  let touchY = 0
+  const onTouchStart = (e: TouchEvent) => {
+    touchX = e.touches[0]?.clientX ?? 0
+    touchY = e.touches[0]?.clientY ?? 0
+  }
+  const onTouchMove = (e: TouchEvent) => {
+    const t = e.touches[0]
+    if (!t) return
+    if (Math.hypot(t.clientX - touchX, t.clientY - touchY) > 24) play()
+  }
   let resizeTimer = 0
   const onResize = () => {
     if (playing) return
@@ -680,15 +672,20 @@ export function startDandelionIntro({
   }
 
   overlay.addEventListener("click", onClick)
+  addEventListener("wheel", onWheel, { passive: true })
+  overlay.addEventListener("touchstart", onTouchStart, { passive: true })
+  overlay.addEventListener("touchmove", onTouchMove, { passive: true })
   addEventListener("keydown", onKey)
   addEventListener("resize", onResize)
   scheme.addEventListener("change", onScheme)
 
   function teardown() {
     cancelAnimationFrame(raf)
-    clearTimeout(handoffTimer)
     clearTimeout(resizeTimer)
     overlay.removeEventListener("click", onClick)
+    removeEventListener("wheel", onWheel)
+    overlay.removeEventListener("touchstart", onTouchStart)
+    overlay.removeEventListener("touchmove", onTouchMove)
     removeEventListener("keydown", onKey)
     removeEventListener("resize", onResize)
     scheme.removeEventListener("change", onScheme)
