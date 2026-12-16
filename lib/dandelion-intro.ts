@@ -421,10 +421,14 @@ export function startDandelionIntro({
     last = now
     if (!reduced.matches) rot += dt * 0.25 * (1 - Math.min(1, p * 3))
     c2d.clearRect(0, 0, W, H)
-    // every dot has landed by p = .72; then the text is uncovered under the
-    // dots while they shrink and fade into it
-    const reveal = ss(0.72, 0.9, p)
-    const handoff = ss(0.78, 0.98, p)
+    // Most seeds have landed by p = .52 and every dot by p = .72. The text
+    // starts to show under them while the last dots are still settling, so
+    // the landing and the reveal read as one motion, not two: the cover
+    // fades from p = .52 to .86 on a gentle sine curve, and the dots shrink
+    // and fade into the text from p = .62 to .95.
+    const rk = Math.min(1, Math.max(0, (p - 0.52) / 0.34))
+    const reveal = (1 - Math.cos(Math.PI * rk)) / 2
+    const handoff = ss(0.62, 0.95, p)
     const shrink = 1 - 0.7 * handoff
     const fadeIn = ss(0, 600, now - fadeInAt)
     const { R, cx, cy } = geo
